@@ -179,7 +179,7 @@ const DEFAULT_ADMIN_ALERT_PREFS:AdminAlertPrefs={registration_alerts:true,all_ba
 
 function CalendarFeedSettings(){
  const [enabled,setEnabled]=useState(false),[feedUrl,setFeedUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const endpoint=(import.meta.env.VITE_SUPABASE_URL as string).replace(/\\/$/,'')+'/functions/v1/calendar-feed';
+ const endpoint=(import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/,'')+'/functions/v1/calendar-feed';
  const call=useCallback(async(action?:'enable'|'disable')=>{
   const {data:{session}}=await db.auth.getSession();
   if(!session)throw new Error('Please sign in again.');
@@ -261,7 +261,8 @@ function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefr
   <div className="panel-heading"><h2>Notifications</h2><button aria-label="Close" className="icon-button" onClick={onClose}><X/></button></div>
   {requests.length>0&&<div className="notification-requests"><h3>Practice confirmations</h3>{requests.map(req=><ProposalVoteCard key={req.id} proposal={req} votes={votes} myId={userId} onResult={r=>{onMessage(r==='confirmed'?'Practice booked.':r==='declined'?'Request declined.':'Response saved.');onRefresh();}} />)}</div>}
   <div className="push-settings"><p className="push-guidance">iPhone: add 88 Bunkspace to your Home Screen first, then enable alerts here. Android: allow notifications when prompted.</p><button className="button subtle small" onClick={()=>void enablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Enable phone alerts</button><button className="button subtle small" onClick={()=>void disablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Disable phone alerts</button><button type="button" className="button subtle small" disabled={notices.length===0||clearing} onClick={()=>{setClearMessage('');setConfirmClear(true);}}>Clear notifications</button>{pushMessage&&<p role="status" className="fineprint">{pushMessage}</p>}</div>
-  <CalendarFeedSettings/>\n  {isAdmin&&<section className="admin-alert-settings" aria-label="Admin notification preferences">
+  <CalendarFeedSettings/>
+  {isAdmin&&<section className="admin-alert-settings" aria-label="Admin notification preferences">
     <h3>Admin alerts</h3>
     <p className="admin-alert-description">Choose which room-wide updates you receive. Your own band's rehearsal confirmations are unaffected.</p>
     {prefsLoading?<p className="helper">Loading preferences…</p>:<>
