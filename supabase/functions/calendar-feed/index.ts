@@ -59,7 +59,7 @@ Deno.serve(async req=>{
     for(const test of testEvents||[]){
      const date=calendarDate(test.practice_date);
      const time=String(test.start_time).replace(/:/g,'').padEnd(6,'0').slice(0,6);
-     const stamp=String(test.created_at).replace(/[-:]/g,'').replace(/\\.\\d+/,'').replace(/\\+00:00/,'Z');
+     const stamp=String(test.created_at).replace(/[-:]/g,'').replace(/\.\d+/,'').replace(/\+00:00/,'Z');
      lines.push('BEGIN:VEVENT','UID:test-'+test.id+'@88bunkspace','DTSTAMP:'+stamp,'DTSTART;TZID=Europe/London:'+date+'T'+time,'DTEND;TZID=Europe/London:'+calendarDate(nextDate(test.practice_date))+'T000000','SUMMARY:'+escapeICS(test.title),'DESCRIPTION:'+escapeICS('Private superadmin calendar feed test only. This is not a studio booking.'),'END:VEVENT');
     }
    }
