@@ -210,9 +210,8 @@ function CalendarFeedSettings(){
  </section>;
 }
 
-function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefresh,onMessage}:{notices:Notice[];userId:string;requests:PracticeRequest[];votes:PracticeConfirmation[];isAdmin:boolean;onClose:()=>void;onRefresh:()=>void;onMessage:(message:string)=>void}){
+function SettingsPanel({userId,isAdmin,onClose}:{userId:string;isAdmin:boolean;onClose:()=>void}){
  const [pushMessage,setPushMessage]=useState('');
- const [confirmClear,setConfirmClear]=useState(false),[clearing,setClearing]=useState(false),[clearMessage,setClearMessage]=useState('');
  const [alertPrefs,setAlertPrefs]=useState<AdminAlertPrefs>({...DEFAULT_ADMIN_ALERT_PREFS});
  const [prefsLoading,setPrefsLoading]=useState(isAdmin),[prefsSaving,setPrefsSaving]=useState(false),[prefsMessage,setPrefsMessage]=useState('');
  useEffect(()=>{
@@ -245,6 +244,30 @@ function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefr
   }catch(e){setPrefsMessage(readableError(e));}
   finally{setPrefsSaving(false);}
  }
+ return <div className="overlay-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><aside className="side-panel" aria-label="Settings">
+  <div className="panel-heading"><h2>Settings</h2><button className="icon-button" aria-label="Close settings" onClick={onClose}><X/></button></div>
+  <CalendarFeedSettings/>
+  <section className="admin-alert-settings" aria-label="Phone notification preferences">
+    <h3>Phone notifications</h3>
+    <p className="push-guidance">iPhone: add 88 Bunkspace to your Home Screen first. Android: allow notifications when prompted.</p>
+    <div className="push-settings"><button type="button" className="button subtle small" onClick={()=>void enablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Enable phone alerts</button><button type="button" className="button subtle small" onClick={()=>void disablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Disable phone alerts</button>{pushMessage&&<p role="status" className="fineprint">{pushMessage}</p>}</div>
+  </section>
+  {isAdmin&&<section className="admin-alert-settings" aria-label="Admin notification preferences">
+    <h3>Admin alerts</h3>
+    <p className="admin-alert-description">Choose which room-wide updates you receive. Your own band's rehearsal confirmations are unaffected.</p>
+    {prefsLoading?<p className="helper">Loading preferences…</p>:<>
+      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.registration_alerts} onChange={e=>{setAlertPrefs(p=>({...p,registration_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>New member registrations</strong><small>Get notified when an account needs approval.</small></span></label>
+      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.all_band_booking_alerts} onChange={e=>{setAlertPrefs(p=>({...p,all_band_booking_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>Bookings from all bands</strong><small>Optional alerts when another band confirms a practice.</small></span></label>
+      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.all_band_cancellation_alerts} onChange={e=>{setAlertPrefs(p=>({...p,all_band_cancellation_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>Cancellations from all bands</strong><small>Optional alerts when another band cancels a confirmed practice.</small></span></label>
+      <button type="button" className="button primary small" disabled={prefsSaving} onClick={()=>void saveAlertPrefs()}>{prefsSaving?'Saving…':'Save notification choices'}</button>
+    </>}
+    {prefsMessage&&<p role="status" className="admin-alert-status">{prefsMessage}</p>}
+   </section>}
+ </aside></div>;
+}
+
+function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefresh,onMessage}:{notices:Notice[];userId:string;requests:PracticeRequest[];votes:PracticeConfirmation[];isAdmin:boolean;onClose:()=>void;onRefresh:()=>void;onMessage:(message:string)=>void}){
+ const [confirmClear,setConfirmClear]=useState(false),[clearing,setClearing]=useState(false),[clearMessage,setClearMessage]=useState('');
  async function clearNotifications(){
   if(!notices.length){setConfirmClear(false);return;}
   setClearing(true);setClearMessage('');
@@ -260,19 +283,7 @@ function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefr
  return <div className="overlay-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><aside className="side-panel" aria-label="Notifications">
   <div className="panel-heading"><h2>Notifications</h2><button aria-label="Close" className="icon-button" onClick={onClose}><X/></button></div>
   {requests.length>0&&<div className="notification-requests"><h3>Practice confirmations</h3>{requests.map(req=><ProposalVoteCard key={req.id} proposal={req} votes={votes} myId={userId} onResult={r=>{onMessage(r==='confirmed'?'Practice booked.':r==='declined'?'Request declined.':'Response saved.');onRefresh();}} />)}</div>}
-  <div className="push-settings"><p className="push-guidance">iPhone: add 88 Bunkspace to your Home Screen first, then enable alerts here. Android: allow notifications when prompted.</p><button className="button subtle small" onClick={()=>void enablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Enable phone alerts</button><button className="button subtle small" onClick={()=>void disablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Disable phone alerts</button><button type="button" className="button subtle small" disabled={notices.length===0||clearing} onClick={()=>{setClearMessage('');setConfirmClear(true);}}>Clear notifications</button>{pushMessage&&<p role="status" className="fineprint">{pushMessage}</p>}</div>
-  <CalendarFeedSettings/>
-  {isAdmin&&<section className="admin-alert-settings" aria-label="Admin notification preferences">
-    <h3>Admin alerts</h3>
-    <p className="admin-alert-description">Choose which room-wide updates you receive. Your own band's rehearsal confirmations are unaffected.</p>
-    {prefsLoading?<p className="helper">Loading preferences…</p>:<>
-      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.registration_alerts} onChange={e=>{setAlertPrefs(p=>({...p,registration_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>New member registrations</strong><small>Get notified when an account needs approval.</small></span></label>
-      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.all_band_booking_alerts} onChange={e=>{setAlertPrefs(p=>({...p,all_band_booking_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>Bookings from all bands</strong><small>Optional alerts when another band confirms a practice.</small></span></label>
-      <label className="admin-alert-toggle"><input type="checkbox" checked={alertPrefs.all_band_cancellation_alerts} onChange={e=>{setAlertPrefs(p=>({...p,all_band_cancellation_alerts:e.target.checked}));setPrefsMessage('');}}/><span><strong>Cancellations from all bands</strong><small>Optional alerts when another band cancels a confirmed practice.</small></span></label>
-      <button type="button" className="button primary small" disabled={prefsSaving} onClick={()=>void saveAlertPrefs()}>{prefsSaving?'Saving…':'Save notification choices'}</button>
-    </>}
-    {prefsMessage&&<p role="status" className="admin-alert-status">{prefsMessage}</p>}
-   </section>}
+  <div className="push-settings"><button type="button" className="button subtle small" disabled={notices.length===0||clearing} onClick={()=>{setClearMessage('');setConfirmClear(true);}}>Clear notifications</button></div>
   {confirmClear&&<div className="clear-notifications-confirm" role="group" aria-label="Confirm clearing notification history"><p>Clear your {notices.length} notification{notices.length===1?'':'s'}? This removes past messages, not pending practice confirmations or phone alert settings.</p><div className="button-row"><button type="button" className="button subtle small" disabled={clearing} onClick={()=>setConfirmClear(false)}>Keep notifications</button><button type="button" className="button danger small" disabled={clearing} onClick={()=>void clearNotifications()}>{clearing?'Clearing…':'Yes, clear'}</button></div></div>}
   {clearMessage&&<p className="clear-notifications-message" role="status">{clearMessage}</p>}
   {notices.length===0?<p className="empty">Nothing new.</p>:notices.map(n=><div key={n.id} className={`notice-item ${n.read_at?'':'unread'}`}><span className="notice-dot"/><span><strong>{n.title}</strong><small>{n.body}</small><em>{new Date(n.created_at).toLocaleString('en-GB')}</em></span></div>)}
@@ -385,7 +396,7 @@ export default function App(){
  const touchStart=useRef<{x:number;y:number}|null>(null);
  const [online,setOnline]=useState(navigator.onLine);
  const [loading,setLoading]=useState(true),[fetching,setFetching]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const [panel,setPanel]=useState<'calendar'|'admin'>('calendar'),[showNotifications,setShowNotifications]=useState(()=>new URLSearchParams(window.location.search).has('notifications')),[showMenu,setShowMenu]=useState(false);
+ const [panel,setPanel]=useState<'calendar'|'admin'>('calendar'),[showSettings,setShowSettings]=useState(false),[showNotifications,setShowNotifications]=useState(()=>new URLSearchParams(window.location.search).has('notifications')),[showMenu,setShowMenu]=useState(false);
  const [chosen,setChosen]=useState<string|null>(null);
  const [month,setMonth]=useState(()=>{const today=todayInLondon().split('-').map(Number);return {year:today[0],month:today[1]-1};});
  useEffect(()=>{if(!session||!profile||profile.status!=='approved')return;
@@ -469,7 +480,7 @@ export default function App(){
      <button className="icon-button menu-button" aria-label="Menu" onClick={()=>setShowMenu(!showMenu)}><Menu size={21}/></button>
      <button className="button logout desktop-logout" onClick={doLogout}><LogOut size={16}/> Log out</button>
     </div></div></header>
-   {showMenu&&<div className="mobile-menu"><button onClick={()=>{setPanel('calendar');setShowMenu(false);}}>Calendar</button>{admin&&<button onClick={()=>{setPanel('admin');setShowMenu(false);}}>Admin</button>}<button onClick={doLogout}>Log out</button></div>}
+   {showMenu&&<div className="mobile-menu"><button onClick={()=>{setPanel('calendar');setShowMenu(false);}}>Calendar</button>{admin&&<button onClick={()=>{setPanel('admin');setShowMenu(false);}}>Admin</button>}<button onClick={()=>{setShowSettings(true);setShowMenu(false);}}>Settings</button><button onClick={doLogout}>Log out</button></div>}
    <main className={`main-container ${panel==='calendar'?'calendar-page':''}`}>
     {!online&&<div className="notice error" role="status">You are offline. Bookings are disabled until you reconnect.</div>}
     {error&&<div className="notice error dismissible" role="alert"><span className="notice-content">{error}</span><button type="button" className="mini-close" onClick={()=>setError('')} aria-label="Dismiss"><X size={16}/></button></div>}
@@ -487,6 +498,7 @@ export default function App(){
     </>}
     </main>
    {chosen&&<BookingDialog key={chosen+String(selectedBooking?.id)+String(selectedRequest?.id)} date={chosen} booking={selectedBooking} proposal={selectedRequest} votes={practiceVotes} myId={profile.id} band={selectedBand||ownBands[0]||null} memberBands={ownBands} admin={admin} onClose={()=>setChosen(null)} onSaved={saved}/>}
+   {showSettings&&<SettingsPanel userId={profile.id} isAdmin={admin} onClose={()=>setShowSettings(false)}/>}
    {showNotifications&&<NotificationPanel notices={notices} userId={profile.id} requests={ownPendingRequests} votes={practiceVotes} isAdmin={admin} onClose={()=>setShowNotifications(false)} onRefresh={()=>void refresh()} onMessage={setMessage}/>}
  </div>;
 }
