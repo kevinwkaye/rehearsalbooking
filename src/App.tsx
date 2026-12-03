@@ -132,10 +132,11 @@ function ProposalVoteCard({proposal,votes,myId,onResult,compact=false}:{proposal
 }
 
 function BookingDialog({date,booking,proposal,votes,myId,band,memberBands,admin,onClose,onSaved}:{date:string;booking:Booking|null;proposal:PracticeRequest|null;votes:PracticeConfirmation[];myId:string;band:Band|null;memberBands:Band[];admin:boolean;onClose:()=>void;onSaved:(message?:string)=>void}){
- const [selectedDate,setSelectedDate]=useState(date),[time,setTime]=useState(booking?.start_time?.slice(0,5)||'19:00');
+ const [selectedDate,setSelectedDate]=useState(date),[time,setTime]=useState(booking?.start_time?.slice(0,5)||proposal?.start_time?.slice(0,5)||'19:00');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmCancel,setConfirmCancel]=useState(false),[cancelReason,setCancelReason]=useState('');
  const [bookingBandId,setBookingBandId]=useState(memberBands[0]?.id||'');
  const [bookWithoutConfirmation,setBookWithoutConfirmation]=useState(false);
+ const [editingPending,setEditingPending]=useState(false),[confirmWithdraw,setConfirmWithdraw]=useState(false);
  const owned=Boolean(booking&&(admin||memberBands.some(b=>b.id===booking.band_id)));
  const canCreate=!booking&&!proposal&&Boolean(bookingBandId);
  async function save(){if(!navigator.onLine){setError('You are offline. Please reconnect before booking.');return;}setBusy(true);setError('');try{
@@ -145,12 +146,39 @@ function BookingDialog({date,booking,proposal,votes,myId,band,memberBands,admin,
     const {data:created}=await db.from('practice_requests').select('status').eq('id',requestId).maybeSingle();
     onSaved(created?.status==='confirmed'?'Practice booked.':created?.status==='clashed'?'Another band has booked that date. Please choose another.':'Practice requested. Waiting for your band to confirm.');}
  }catch(err){setError(readableError(err));}finally{setBusy(false);}}
+ async function amendPending(){
+  if(!proposal)return;
+  if(!navigator.onLine){setError('Reconnect before updating the practice request.');return;}
+  setBusy(true);setError('');
+  try{await rpc('update_pending_practice',{p_request:proposal.id,p_date:selectedDate,p_time:time});onSaved('Practice request updated. Your band has been notified and must confirm the new date and time.');}
+  catch(err){setError(readableError(err));}finally{setBusy(false);}
+ }
+ async function withdrawPending(){
+  if(!proposal)return;
+  if(!navigator.onLine){setError('Reconnect before withdrawing the practice request.');return;}
+  setBusy(true);setError('');
+  try{await rpc('withdraw_pending_practice',{p_request:proposal.id});onSaved('Practice request withdrawn. Your band has been notified.');}
+  catch(err){setError(readableError(err));}finally{setBusy(false);}
+ }
  async function cancel(){if(!booking)return;if(!navigator.onLine){setError('You are offline. Please reconnect before cancelling.');return;}setBusy(true);setError('');try{await rpc('cancel_booking',{p_id:booking.id,p_reason:cancelReason.trim()||null});onSaved('Practice cancelled. Your band has been notified.');}catch(err){setError(readableError(err));}finally{setBusy(false);}}
  return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className="modal" role="dialog" aria-modal="true" aria-label="Rehearsal booking">
   <div className="modal-header"><span className="eyebrow">REHEARSAL SPACE</span><button aria-label="Close" className="icon-button" onClick={onClose}><X/></button></div>
   <h2>{booking?(owned?'Your booking':'Room unavailable'):proposal?'Band confirmation':'Request practice'}</h2><p className="subdued">{describeDate(date)}</p>
   {booking&&!owned?<div className="occupied"><span className="band-dot" style={{background:band?.colour}}/><div><strong>{band?.name||'Another band'} have this day booked.</strong><p>Practice starts at {booking.start_time.slice(0,5)}.</p></div></div>:
-  proposal&&!booking?<ProposalVoteCard proposal={proposal} votes={votes} myId={myId} onResult={r=>onSaved(r==='confirmed'?'Everyone confirmed. Practice booked.':r==='declined'?'Practice request declined.':r==='clashed'?'Another band booked first.':'Your confirmation has been saved.')} />:
+  proposal&&!booking?<div className="form-stack">
+    <p className="helper">This rehearsal isn't booked yet. It is waiting for the band's confirmations.</p>
+    <ProposalVoteCard proposal={proposal} votes={votes} myId={myId} onResult={r=>onSaved(r==='confirmed'?'Everyone confirmed. Practice booked.':r==='declined'?'Request declined.':'Your confirmation has been saved.')} />
+    {editingPending?<div className="form-stack">
+      <label>New practice date<input type="date" min={todayInLondon()} value={selectedDate} onChange={e=>setSelectedDate(e.target.value)}/></label>
+      <label>New start time<select value={time} onChange={e=>setTime(e.target.value)}>{TIME_OPTIONS.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
+      <p className="helper">Changing the request resets previous confirmations. Band members will be notified and asked to approve the new date and time.</p>
+      <div className="button-row"><button type="button" className="button subtle" disabled={busy} onClick={()=>{setEditingPending(false);setSelectedDate(proposal.practice_date);setTime(proposal.start_time.slice(0,5));}}>Keep current request</button>
+      <button type="button" className="button primary" disabled={busy||!selectedDate} onClick={()=>void amendPending()}>{busy?'Updating…':'Save request changes'}</button></div>
+    </div>:<button type="button" className="button subtle" disabled={busy} onClick={()=>setEditingPending(true)}>Change request</button>}
+    {confirmWithdraw?<div className="confirm-box"><strong>Withdraw this pending request?</strong><p>Your band will be notified. This does not cancel a confirmed room booking because the request has not been confirmed yet.</p>
+      <div className="button-row"><button type="button" className="button subtle" disabled={busy} onClick={()=>setConfirmWithdraw(false)}>Keep request</button><button type="button" className="button danger" disabled={busy} onClick={()=>void withdrawPending()}>{busy?'Withdrawing…':'Yes, withdraw'}</button></div>
+    </div>:<button type="button" className="button text-danger" disabled={busy} onClick={()=>setConfirmWithdraw(true)}><Trash2 size={16}/> Withdraw request</button>}
+  </div>:
   <div className="form-stack">
     <label>Practice date<input type="date" min={todayInLondon()} value={selectedDate} onChange={e=>setSelectedDate(e.target.value)}/></label>
     {!booking&&memberBands.length>1&&<label>Book for band<select value={bookingBandId} onChange={e=>setBookingBandId(e.target.value)}>{memberBands.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}{!booking&&memberBands.length===1&&<p className="helper">Your band: {memberBands[0].name}.</p>}
