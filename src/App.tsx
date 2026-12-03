@@ -177,6 +177,39 @@ function BookingDialog({date,booking,proposal,votes,myId,band,memberBands,admin,
 type AdminAlertPrefs={registration_alerts:boolean;all_band_booking_alerts:boolean;all_band_cancellation_alerts:boolean};
 const DEFAULT_ADMIN_ALERT_PREFS:AdminAlertPrefs={registration_alerts:true,all_band_booking_alerts:false,all_band_cancellation_alerts:false};
 
+function CalendarFeedSettings(){
+ const [enabled,setEnabled]=useState(false),[feedUrl,setFeedUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const endpoint=(import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/,'')+'/functions/v1/calendar-feed';
+ const call=useCallback(async(action?:'enable'|'disable')=>{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session)throw new Error('Please sign in again.');
+  const result=await fetch(endpoint,{method:action?'POST':'GET',headers:{'Authorization':'Bearer '+session.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY as string,...(action?{'Content-Type':'application/json'}:{})},...(action?{body:JSON.stringify({action})}:{})});
+  const data=await result.json();
+  if(!result.ok)throw new Error(data.error||'Calendar settings unavailable.');
+  return data as {enabled:boolean;url?:string};
+ },[endpoint]);
+ useEffect(()=>{let active=true;void call().then(data=>{if(active)setEnabled(data.enabled);}).catch(e=>{if(active)setError(readableError(e));});return()=>{active=false;};},[call]);
+ async function toggle(){
+  setBusy(true);setError('');setNotice('');
+  try{const result=await call(enabled?'disable':'enable');setEnabled(result.enabled);setFeedUrl(result.url||'');setNotice(result.enabled?'Calendar feed enabled. Keep your personal link private.':'Calendar feed disabled. Your old link no longer works.');}
+  catch(e){setError(readableError(e));}finally{setBusy(false);}
+ }
+ async function regenerate(){
+  setBusy(true);setError('');setNotice('');
+  try{const result=await call('enable');setEnabled(true);setFeedUrl(result.url||'');setNotice('New private link generated. Your previous link no longer works.');}
+  catch(e){setError(readableError(e));}finally{setBusy(false);}
+ }
+ async function copy(){try{await navigator.clipboard.writeText(feedUrl);setNotice('Subscription link copied.');}catch{setError('Copy was blocked. Select the link below to copy it manually.');}}
+ return <section className="admin-alert-settings" aria-label="Calendar subscription settings">
+  <h3>Calendar subscription</h3><p className="admin-alert-description">Add confirmed practices for your bands to Apple Calendar, Google Calendar or another calendar app. Optional, read-only and private.</p>
+  <label className="admin-alert-toggle"><input type="checkbox" checked={enabled} disabled={busy} onChange={()=>void toggle()}/><span><strong>Enable my calendar feed</strong><small>Only bookings for bands you belong to. Changes appear when your calendar app refreshes.</small></span></label>
+  {enabled&&<><button className="button subtle small" disabled={busy} onClick={()=>void regenerate()}>{busy?'Working…':'Generate new private link'}</button>
+   {feedUrl&&<div className="form-stack"><label>Private subscription URL<input type="text" readOnly onFocus={e=>e.currentTarget.select()} value={feedUrl}/></label><div className="button-row"><button type="button" className="button primary small" onClick={()=>void copy()}>Copy subscription link</button><a className="button subtle small" href={feedUrl.replace(/^https:/,'webcal:')}>Open in calendar</a></div></div>}
+   <p className="helper">Add the copied URL as a subscribed calendar, not an imported file. To show the link again later, generate a new one and replace the old subscription in your calendar. Anyone with your link can read your band's booking dates, so keep it private.</p></>}
+  {error&&<p role="alert" className="notice error">{error}</p>}{notice&&<p role="status" className="helper">{notice}</p>}
+ </section>;
+}
+
 function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefresh,onMessage}:{notices:Notice[];userId:string;requests:PracticeRequest[];votes:PracticeConfirmation[];isAdmin:boolean;onClose:()=>void;onRefresh:()=>void;onMessage:(message:string)=>void}){
  const [pushMessage,setPushMessage]=useState('');
  const [confirmClear,setConfirmClear]=useState(false),[clearing,setClearing]=useState(false),[clearMessage,setClearMessage]=useState('');
@@ -228,6 +261,7 @@ function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefr
   <div className="panel-heading"><h2>Notifications</h2><button aria-label="Close" className="icon-button" onClick={onClose}><X/></button></div>
   {requests.length>0&&<div className="notification-requests"><h3>Practice confirmations</h3>{requests.map(req=><ProposalVoteCard key={req.id} proposal={req} votes={votes} myId={userId} onResult={r=>{onMessage(r==='confirmed'?'Practice booked.':r==='declined'?'Request declined.':'Response saved.');onRefresh();}} />)}</div>}
   <div className="push-settings"><p className="push-guidance">iPhone: add 88 Bunkspace to your Home Screen first, then enable alerts here. Android: allow notifications when prompted.</p><button className="button subtle small" onClick={()=>void enablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Enable phone alerts</button><button className="button subtle small" onClick={()=>void disablePush(userId).then(setPushMessage).catch(e=>setPushMessage(readableError(e)))}>Disable phone alerts</button><button type="button" className="button subtle small" disabled={notices.length===0||clearing} onClick={()=>{setClearMessage('');setConfirmClear(true);}}>Clear notifications</button>{pushMessage&&<p role="status" className="fineprint">{pushMessage}</p>}</div>
+  <CalendarFeedSettings/>
   {isAdmin&&<section className="admin-alert-settings" aria-label="Admin notification preferences">
     <h3>Admin alerts</h3>
     <p className="admin-alert-description">Choose which room-wide updates you receive. Your own band's rehearsal confirmations are unaffected.</p>
@@ -445,7 +479,7 @@ export default function App(){
      <section className="calendar-card"><div className="calendar-header"><h2>{getMonthTitle(month.year,month.month)}</h2><div className="calendar-nav"><button aria-label="Previous month" title={viewingCurrentMonth?'Earlier months are unavailable':'Previous month'} disabled={viewingCurrentMonth} onClick={()=>monthBy(-1)}><ChevronLeft size={21}/></button><button className="today-button" onClick={()=>{const d=currentDate.split('-').map(Number);setMonth({year:d[0],month:d[1]-1});}}>Today</button><button aria-label="Next month" onClick={()=>monthBy(1)}><ChevronRight size={21}/></button></div></div>
      <div className="calendar-grid" onTouchStart={e=>{touchStart.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={e=>{if(!touchStart.current)return;const dx=e.changedTouches[0].clientX-touchStart.current.x;const dy=e.changedTouches[0].clientY-touchStart.current.y;touchStart.current=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.4)monthBy(dx<0?1:-1);}}>{WEEKDAYS.map((w,i)=><div className="weekday" key={`${w}${i}`}>{w}</div>)}
        {monthDays.map((d,i)=>{if(d===null)return <div className="blank-day" key={`blank${i}`}/>;const key=dateKey(month.year,month.month,d);const b=currentMonthBookings.get(key);const band=b?bands.find(x=>x.id===b.band_id):undefined;const past=key<currentDate;const isToday=key===currentDate;const pending=ownPendingRequests.find(r=>r.practice_date===key);
-         return <button type="button" key={key} className={`calendar-day ${b?'booked':''} ${pending&&!b?'pending-practice':''} ${past&&!b?'past':''} ${isToday?'today':''}`} style={b?{'--band-colour':band?.colour||'#7DDF64',color:hexIsLight(band?.colour||'#7DDF64')?'#121212':'#FFF3D6'} as CSSProperties:undefined} onClick={()=>setChosen(key)} disabled={past&&!b} aria-label={`${describeDate(key)}: ${b?`${band?.name||'Booked'} at ${b.start_time.slice(0,5)}`:past?'Past date':'Available'}`}>
+         return <button type="button" key={key} className={`calendar-day ${b?'booked':''} ${pending&&!b?'pending-practice':''} ${past?'past':''} ${isToday?'today':''}`} style={b?{'--band-colour':band?.colour||'#7DDF64',color:hexIsLight(band?.colour||'#7DDF64')?'#121212':'#FFF3D6'} as CSSProperties:undefined} onClick={()=>setChosen(key)} disabled={past&&!b} aria-label={`${describeDate(key)}: ${b?`${band?.name||'Booked'} at ${b.start_time.slice(0,5)}`:past?'Past date':'Available'}`}>
          <span className="day-number">{d}</span>{b?<span className="day-booked"><span className="day-band">{band?.name||'Booked'}</span><span className="day-time">{b.start_time.slice(0,5)}</span></span>:!past&&<span className="day-add"><Plus size={15}/></span>}{pending&&!b&&<span className="pending-day-label">Awaiting band</span>}{isToday&&<span className="today-underline"/>}</button>;
        })}</div>
      <div className="calendar-foot"><div className="legend">{bands.map(b=><span className="legend-item" key={b.id}><span className="band-dot" style={{background:b.colour}}/>{b.name}</span>)}</div></div>
