@@ -294,7 +294,7 @@ function SettingsPanel({userId,isAdmin,onClose}:{userId:string;isAdmin:boolean;o
  </aside></div>;
 }
 
-function NotificationPanel({notices,userId,requests,votes,isAdmin,onClose,onRefresh,onMessage}:{notices:Notice[];userId:string;requests:PracticeRequest[];votes:PracticeConfirmation[];isAdmin:boolean;onClose:()=>void;onRefresh:()=>void;onMessage:(message:string)=>void}){
+function NotificationPanel({notices,userId,requests,votes,onClose,onRefresh,onMessage}:{notices:Notice[];userId:string;requests:PracticeRequest[];votes:PracticeConfirmation[];onClose:()=>void;onRefresh:()=>void;onMessage:(message:string)=>void}){
  const [confirmClear,setConfirmClear]=useState(false),[clearing,setClearing]=useState(false),[clearMessage,setClearMessage]=useState('');
  async function clearNotifications(){
   if(!notices.length){setConfirmClear(false);return;}
@@ -527,6 +527,6 @@ export default function App(){
     </main>
    {chosen&&<BookingDialog key={chosen+String(selectedBooking?.id)+String(selectedRequest?.id)} date={chosen} booking={selectedBooking} proposal={selectedRequest} votes={practiceVotes} myId={profile.id} band={selectedBand||ownBands[0]||null} memberBands={ownBands} admin={admin} onClose={()=>setChosen(null)} onSaved={saved}/>}
    {showSettings&&<SettingsPanel userId={profile.id} isAdmin={admin} onClose={()=>setShowSettings(false)}/>}
-   {showNotifications&&<NotificationPanel notices={notices} userId={profile.id} requests={ownPendingRequests} votes={practiceVotes} isAdmin={admin} onClose={()=>setShowNotifications(false)} onRefresh={()=>void refresh()} onMessage={setMessage}/>}
+   {showNotifications&&<NotificationPanel notices={notices} userId={profile.id} requests={ownPendingRequests} votes={practiceVotes} onClose={()=>setShowNotifications(false)} onRefresh={()=>void refresh()} onMessage={setMessage}/>}
  </div>;
 }
