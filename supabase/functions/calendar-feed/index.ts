@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.95.0';
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type','Cache-Control':'no-store'};
-const response=(body:string,status=200,extra:Record<string,string>={})=>new Response(body,{status,headers:{...headers,...extra}});
+const response=(body:string,status=200,extra:Record<string,string>={})=>new Response(status===204||status===205||status===304?null:body,{status,headers:{...headers,...extra}});
 const json=(body:unknown,status=200)=>response(JSON.stringify(body),status,{'Content-Type':'application/json; charset=utf-8'});
 const encoder=new TextEncoder();
 function hex(bytes:Uint8Array){return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');}
