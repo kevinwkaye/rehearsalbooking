@@ -27,7 +27,7 @@ Deno.serve(async req=>{
    const {data:sub,error:lookupError}=await db.from('calendar_subscriptions').select('user_id').eq('token_hash',tokenHash).maybeSingle();
    if(lookupError)throw lookupError;
    if(!sub)return response('Not found',404);
-   const {data:profile,error:profileError}=await db.from('profiles').select('status').eq('id',sub.user_id).maybeSingle();
+   const {data:profile,error:profileError}=await db.from('profiles').select('status,role').eq('id',sub.user_id).maybeSingle();
    if(profileError)throw profileError;
    if(profile?.status!=='approved')return response('Not found',404);
    const {data:memberships,error:membershipError}=await db.from('band_memberships').select('band_id').eq('user_id',sub.user_id);
@@ -52,8 +52,19 @@ Deno.serve(async req=>{
      }
     }
    }
+   // Superadmin QA events exist only in this personal feed; they never reserve the studio.
+   if(profile.role==='superadmin'){
+    const {data:testEvents,error:testError}=await db.from('calendar_test_events').select('id,practice_date,start_time,title,created_at').eq('user_id',sub.user_id).gte('practice_date',new Date(Date.now()-86400000*30).toISOString().slice(0,10)).limit(100);
+    if(testError)throw testError;
+    for(const test of testEvents||[]){
+     const date=calendarDate(test.practice_date);
+     const time=String(test.start_time).replace(/:/g,'').padEnd(6,'0').slice(0,6);
+     const stamp=String(test.created_at).replace(/[-:]/g,'').replace(/\\.\\d+/,'').replace(/\\+00:00/,'Z');
+     lines.push('BEGIN:VEVENT','UID:test-'+test.id+'@88bunkspace','DTSTAMP:'+stamp,'DTSTART;TZID=Europe/London:'+date+'T'+time,'DTEND;TZID=Europe/London:'+calendarDate(nextDate(test.practice_date))+'T000000','SUMMARY:'+escapeICS(test.title),'DESCRIPTION:'+escapeICS('Private superadmin calendar feed test only. This is not a studio booking.'),'END:VEVENT');
+    }
+   }
    lines.push('END:VCALENDAR');
-   return response(lines.map(fold).join('\r\n')+'\r\n',200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'inline; filename="88-bunkspace.ics"'});
+   return response(lines.map(fold).join('\r\n')+'\r\n',200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':requestUrl.searchParams.get('download')==='1'?'attachment; filename="88-bunkspace.ics"':'inline; filename="88-bunkspace.ics"'});
   }
   const auth=req.headers.get('Authorization')||'';
   if(!auth.startsWith('Bearer '))return json({error:'Sign in required'},401);
