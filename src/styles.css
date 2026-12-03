@@ -211,3 +211,8 @@ html,body,#root{width:100%;max-width:100%;overflow-x:clip;}
 .form-stack .instant-booking-check{display:flex;flex-direction:row;align-items:center;gap:11px;color:#F7F8FA;font-weight:800;cursor:pointer}
 .instant-booking-check input[type='checkbox']{width:21px;height:21px;min-height:21px;flex:none;margin:0;accent-color:#EEB574;cursor:pointer}
 .instant-booking-option .helper{margin:9px 0 0 32px;line-height:1.45}
+
+/* Settings is available through the burger menu on desktop and mobile. */
+.menu-button{display:inline-flex}
+.mobile-menu{display:flex;position:absolute;right:12px;top:65px;z-index:60;min-width:185px;flex-direction:column;gap:3px;padding:10px 14px;background:#242A34;border:1px solid #434B58;border-radius:12px;box-shadow:0 10px 40px #0008}
+.mobile-menu button{text-align:left;background:none;border:0;color:#E7ECF1;min-height:43px;padding:10px;font-weight:700}
